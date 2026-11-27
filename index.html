@@ -107,6 +107,14 @@ nav.tabs{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom))
   border:1px solid rgba(255,255,255,.12);
   box-shadow:0 12px 32px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.04);
   transition:transform .35s cubic-bezier(.3,1.2,.5,1),opacity .25s}
+nav.tabs{touch-action:none;-webkit-user-select:none}
+nav.tabs .pill.lift{background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,.12));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(0,0,0,.12),0 6px 18px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.10);
+  transition:transform .14s cubic-bezier(.2,.8,.3,1),background .2s,box-shadow .2s}
+nav.tabs.dragging button.on:not(.hover){color:rgba(235,238,245,.62)}
+nav.tabs.dragging button.on:not(.hover) svg{stroke:currentColor}
+nav.tabs button.hover{color:#fff}
+nav.tabs button.hover svg{stroke:var(--acc)}
 body.typing nav.tabs{transform:translate(-50%,140%);opacity:0;pointer-events:none}
 nav.tabs .pill{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/4);border-radius:999px;
   background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.08));
@@ -267,6 +275,44 @@ addEventListener('popstate', () => { if (sheetOpen) closeSheet(true); });
 })();
 document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('main input, main textarea')) document.body.classList.add('typing'); });
 document.addEventListener('focusout', () => setTimeout(() => { if (!(document.activeElement && document.activeElement.matches('main input, main textarea'))) document.body.classList.remove('typing'); }, 50));
+/* press-and-slide on the tab bar, like iOS */
+(function () {
+  const nav = document.getElementById('tabs'), pill = document.getElementById('pill');
+  const btns = () => [...nav.querySelectorAll('button')];
+  let drag = null, swallowClick = false;
+  const slot = () => { const r = nav.getBoundingClientRect(); return { r, w: (r.width - 12) / 4 }; };
+  const idxAt = x => { const { r, w } = slot(); return Math.max(0, Math.min(3, Math.floor((x - r.left - 6) / w))); };
+  function follow(x) {
+    const { r, w } = slot();
+    const px = Math.max(0, Math.min(3 * w, x - r.left - 6 - w / 2));
+    pill.style.transform = `translateX(${px}px) scale(1.14, 1.08)`;
+    const i = idxAt(x);
+    if (i !== drag.hover) { drag.hover = i; btns().forEach((b, j) => b.classList.toggle('hover', j === i)); if (drag.moved) navigator.vibrate?.(6); }
+  }
+  nav.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    drag = { id: e.pointerId, x0: e.clientX, hover: -1, moved: false };
+    try { nav.setPointerCapture(e.pointerId); } catch (err) {}
+    pill.classList.add('lift'); nav.classList.add('dragging'); follow(e.clientX);
+  });
+  nav.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (Math.abs(e.clientX - drag.x0) > 4) drag.moved = true;
+    follow(e.clientX);
+  });
+  function end(e, cancel) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const target = btns()[idxAt(e.clientX)];
+    drag = null; pill.classList.remove('lift'); nav.classList.remove('dragging'); btns().forEach(b => b.classList.remove('hover'));
+    swallowClick = true; setTimeout(() => swallowClick = false, 400);
+    if (!cancel && target) go(target.dataset.v);
+    pill.style.transform = `translateX(${btns().findIndex(b => b.dataset.v === view) * 100}%)`; // spring back to the active tab
+  }
+  nav.addEventListener('pointerup', e => end(e, false));
+  nav.addEventListener('pointercancel', e => end(e, true));
+  // the pointer handler already navigated; stop the button's own click from firing again
+  nav.addEventListener('click', e => { if (swallowClick) { e.stopPropagation(); e.preventDefault(); swallowClick = false; } }, true);
+})();
 /* nicer confirm dialog */
 let _askRes = null;
 function ask(msg, ok = 'Confirm', danger = false) {
