@@ -1,5 +1,5 @@
 // Fitnessy offline support. Bump VERSION whenever you deploy a new index.html.
-const VERSION = 'fitnessy-v3';
+const VERSION = 'fitnessy-v4';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'jspdf.umd.min.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
