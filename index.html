@@ -165,7 +165,23 @@ nav.tabs{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom))
   border:1px solid rgba(255,255,255,.75);box-shadow:0 10px 30px rgba(20,22,25,.14),0 1px 3px rgba(20,22,25,.08),inset 0 1px 0 rgba(255,255,255,.9);
   transition:transform .35s cubic-bezier(.3,1.2,.5,1),opacity .25s}
 body.typing nav.tabs{transform:translate(-50%,140%);opacity:0;pointer-events:none}
-nav.tabs .pill{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/4);border-radius:999px;background:rgba(22,24,27,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);transition:transform .5s cubic-bezier(.28,1.35,.45,1)}
+nav.tabs .pill{opacity:1;position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/4);border-radius:999px;background:rgba(22,24,27,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);transition:transform .5s cubic-bezier(.28,1.35,.45,1),opacity .25s .05s}
+nav.tabs.press{transform:translateX(-50%) scale(1.03)}
+nav.tabs .pill.hide{opacity:0;transition:opacity .1s}
+/* liquid-glass lens */
+.lens{position:absolute;left:0;top:-9px;height:calc(100% + 18px);z-index:3;pointer-events:none;transform-origin:50% 50%;will-change:transform}
+.lensbody{position:absolute;inset:0;border-radius:999px;overflow:hidden;opacity:0;transform:scale(.7,.55);
+  background:rgba(250,250,248,.38);-webkit-backdrop-filter:blur(6px) saturate(180%) brightness(1.08);backdrop-filter:blur(6px) saturate(180%) brightness(1.08);
+  box-shadow:inset 0 1.5px 1px rgba(255,255,255,.95),inset 0 -1px 1px rgba(255,255,255,.6),inset 4px 0 5px -3px rgba(255,70,170,.45),inset -4px 0 5px -3px rgba(40,170,255,.45),
+    inset 0 0 0 1px rgba(255,255,255,.6),0 12px 28px rgba(20,22,25,.2),0 2px 6px rgba(20,22,25,.12);
+  transition:transform .42s cubic-bezier(.25,1.6,.45,1),opacity .18s}
+.lens.on .lensbody{opacity:1;transform:none}
+.lensbody::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(110% 65% at 50% 0%,rgba(255,255,255,.6),rgba(255,255,255,0) 62%)}
+.lensrow{position:absolute;top:15px;height:calc(100% - 30px);display:flex;transform:scale(1.2)}
+.lensrow span{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 6px;font-size:11px;font-weight:600;color:var(--pencil);transition:color .15s}
+.lensrow span.on{color:var(--ink)}
+.lensrow svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.lensrow span.on svg{stroke:var(--cobalt)}
 nav.tabs .pill.lift{background:rgba(22,24,27,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 6px 16px rgba(20,22,25,.16);transition:transform .14s cubic-bezier(.2,.8,.3,1),background .2s}
 nav.tabs button{position:relative;z-index:1;flex:1;color:var(--pencil);font-size:11px;font-weight:600;padding:7px 0 6px;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:999px;transition:color .15s,transform .12s}
 nav.tabs button.on,nav.tabs button.hover{color:var(--ink)}
@@ -216,6 +232,7 @@ nav.tabs.dragging button.on:not(.hover) svg{stroke:currentColor}
 
 <nav class="tabs" id="tabs">
   <div class="pill" id="pill"></div>
+  <div class="lens" id="lens"><div class="lensbody"><div class="lensrow" id="lensrow"></div></div></div>
   <button data-v="today" onclick="go('today')"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Today</button>
   <button data-v="train" onclick="go('train')"><svg viewBox="0 0 24 24"><path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/></svg>Train</button>
   <button data-v="trends" onclick="go('trends')"><svg viewBox="0 0 24 24"><path d="M3 19h18M5 15l4.5-5 3.5 3 6-7"/></svg>Progress</button>
@@ -394,43 +411,84 @@ addEventListener('popstate', () => { if (sheetOpen) closeSheet(true); });
 })();
 document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('main input, main textarea')) document.body.classList.add('typing'); });
 document.addEventListener('focusout', () => setTimeout(() => { if (!(document.activeElement && document.activeElement.matches('main input, main textarea'))) document.body.classList.remove('typing'); }, 50));
-/* press-and-slide on the tab bar, like iOS */
+/* press-and-slide on the tab bar: a liquid-glass lens that follows your finger,
+   magnifies what's under it, stretches with speed and springs into place */
 (function () {
   const nav = document.getElementById('tabs'), pill = document.getElementById('pill');
-  const btns = () => [...nav.querySelectorAll('button')];
-  let drag = null, swallowClick = false;
-  const slot = () => { const r = nav.getBoundingClientRect(); return { r, w: (r.width - 12) / 4 }; };
-  const idxAt = x => { const { r, w } = slot(); return Math.max(0, Math.min(3, Math.floor((x - r.left - 6) / w))); };
-  function follow(x) {
-    const { r, w } = slot();
-    const px = Math.max(0, Math.min(3 * w, x - r.left - 6 - w / 2));
-    pill.style.transform = `translateX(${px}px) scale(1.14, 1.08)`;
-    const i = idxAt(x);
-    if (i !== drag.hover) { drag.hover = i; btns().forEach((b, j) => b.classList.toggle('hover', j === i)); if (drag.moved) haptic(6); }
+  const lens = document.getElementById('lens'), row = document.getElementById('lensrow');
+  const btns = () => [...nav.querySelectorAll(':scope > button')];
+  row.innerHTML = btns().map(b => `<span data-v="${b.dataset.v}">${b.innerHTML}</span>`).join('');
+  const rows = () => [...row.children];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const L = { x: 0, v: 0, target: 0, held: false, raf: 0, last: 0, hover: -1, moved: false, id: null, x0: 0, swallow: false };
+  const geo = () => { const w = nav.clientWidth, slot = (w - 12) / 4; return { w, slot, lw: slot * 1.16 }; };
+  const centerOf = i => 6 + geo().slot * (i + 0.5);
+  const idxAt = cx => Math.max(0, Math.min(3, Math.floor((cx - 6) / geo().slot)));
+  const curIdx = () => btns().findIndex(b => b.dataset.v === view);
+
+  function paint(sx, sy) {
+    const { w, lw } = geo(), left = L.x - lw / 2;
+    lens.style.width = lw + 'px';
+    lens.style.transform = `translateX(${left}px) scale(${sx},${sy})`;
+    // the magnified copy of the tab row, lined up with the real one
+    row.style.width = (w - 12) + 'px';
+    row.style.left = (6 - left) + 'px';
+    row.style.transformOrigin = `${left - 6 + lw / 2}px 50%`;
+    const i = idxAt(L.x);
+    if (i !== L.hover) {
+      L.hover = i;
+      btns().forEach((b, j) => b.classList.toggle('hover', j === i));
+      rows().forEach((r, j) => r.classList.toggle('on', j === i));
+      if (L.moved) haptic(6);
+    }
   }
+  function frame(t) {
+    const dt = Math.min(2, (t - (L.last || t)) / 16.667 || 1); L.last = t;
+    // spring: a little lag and overshoot, like a drop of liquid
+    L.v += (L.target - L.x) * 0.17 * dt;
+    L.v *= Math.pow(0.7, dt);
+    L.x += L.v * dt;
+    const s = Math.min(1, Math.abs(L.v) / 16);
+    paint(1 + s * 0.38, 1 - s * 0.16);
+    if (L.held || Math.abs(L.v) > 0.04 || Math.abs(L.target - L.x) > 0.25) L.raf = requestAnimationFrame(frame);
+    else { L.raf = 0; L.x = L.target; paint(1, 1); settle(); }
+  }
+  const run = () => { if (!L.raf) { L.last = 0; L.raf = requestAnimationFrame(frame); } };
+  function settle() {
+    lens.classList.remove('on'); nav.classList.remove('press', 'dragging');
+    pill.classList.remove('hide');
+    btns().forEach(b => b.classList.remove('hover')); L.hover = -1;
+  }
+  const clampC = cx => { const lo = centerOf(0) - 10, hi = centerOf(3) + 10; return Math.max(lo, Math.min(hi, cx)); };
+  const localX = e => e.clientX - nav.getBoundingClientRect().left;
+
   nav.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
-    drag = { id: e.pointerId, x0: e.clientX, hover: -1, moved: false };
+    L.id = e.pointerId; L.x0 = e.clientX; L.moved = false; L.held = true;
     try { nav.setPointerCapture(e.pointerId); } catch (err) {}
-    pill.classList.add('lift'); nav.classList.add('dragging'); follow(e.clientX);
+    if (reduce) return;
+    if (!L.raf) { L.x = centerOf(Math.max(0, curIdx())); L.v = 0; }
+    L.target = clampC(localX(e));
+    pill.classList.add('hide'); lens.classList.add('on'); nav.classList.add('press', 'dragging');
+    run(); haptic(8);
   });
   nav.addEventListener('pointermove', e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    if (Math.abs(e.clientX - drag.x0) > 4) drag.moved = true;
-    follow(e.clientX);
+    if (!L.held || e.pointerId !== L.id) return;
+    if (Math.abs(e.clientX - L.x0) > 4) L.moved = true;
+    if (!reduce) { L.target = clampC(localX(e)); run(); }
   });
   function end(e, cancel) {
-    if (!drag || e.pointerId !== drag.id) return;
-    const target = btns()[idxAt(e.clientX)];
-    drag = null; pill.classList.remove('lift'); nav.classList.remove('dragging'); btns().forEach(b => b.classList.remove('hover'));
-    swallowClick = true; setTimeout(() => swallowClick = false, 400);
+    if (!L.held || e.pointerId !== L.id) return;
+    L.held = false;
+    const i = cancel ? curIdx() : idxAt(localX(e)), target = btns()[i];
+    L.swallow = true; setTimeout(() => L.swallow = false, 400);
     if (!cancel && target) go(target.dataset.v);
-    pill.style.transform = `translateX(${btns().findIndex(b => b.dataset.v === view) * 100}%)`; // spring back to the active tab
+    if (reduce) return;
+    L.target = centerOf(i); nav.classList.remove('press'); run();
   }
   nav.addEventListener('pointerup', e => end(e, false));
   nav.addEventListener('pointercancel', e => end(e, true));
-  // the pointer handler already navigated; stop the button's own click from firing again
-  nav.addEventListener('click', e => { if (swallowClick) { e.stopPropagation(); e.preventDefault(); swallowClick = false; } }, true);
+  nav.addEventListener('click', e => { if (L.swallow) { e.stopPropagation(); e.preventDefault(); L.swallow = false; } }, true);
 })();
 /* nicer confirm dialog */
 let _askRes = null;
